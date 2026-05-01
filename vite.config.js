@@ -10,5 +10,9 @@ export default defineConfig({
   plugins: [vue()],
   server: {
     allowedHosts,
+    proxy: {
+      "/api": "http://127.0.0.1:4174",
+      "/uploads": "http://127.0.0.1:4174",
+    },
   },
 });

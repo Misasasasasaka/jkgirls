@@ -4,17 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "node --watch server/index.js",
+    "dev:web": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
+    "start": "node server/index.js",
     "archive:fetch": "node scripts/fetchArchive.mjs"
   },
   "dependencies": {
     "@quasar/extras": "^1.17.0",
     "@vitejs/plugin-vue": "^6.0.1",
+    "bcryptjs": "^3.0.3",
+    "concurrently": "^9.2.1",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.1.1",
+    "quasar": "^2.18.5",
+    "sharp": "^0.34.5",
     "vite": "^7.1.12",
-    "vue": "^3.5.22",
-    "quasar": "^2.18.5"
-  },
-  "devDependencies": {}
+    "vue": "^3.5.22"
+  }
 }

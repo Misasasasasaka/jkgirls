@@ -37,6 +37,29 @@ const translations = {
     pointCount: "clicks",
     english: "English",
     chinese: "中文",
+    signIn: "sign in",
+    register: "register",
+    logout: "logout",
+    username: "username",
+    password: "password",
+    upload: "upload",
+    uploadImage: "Upload image",
+    selectImage: "select image",
+    sourceOptional: "source URL",
+    tagsOptional: "tags, separated by commas",
+    submit: "submit",
+    cancel: "cancel",
+    like: "like",
+    likes: "likes",
+    uploaded: "uploaded",
+    authRequired: "Please sign in first.",
+    uploadRequired: "Please choose an image.",
+    myUploads: "my uploads",
+    noUploads: "No uploads yet",
+    delete: "delete",
+    deleteImage: "Delete image",
+    deleted: "deleted",
+    deleteConfirm: "Delete this image?",
   },
   "zh-CN": {
     search: "搜索",
@@ -58,19 +81,60 @@ const translations = {
     pointCount: "次点击",
     english: "English",
     chinese: "中文",
+    signIn: "登录",
+    register: "注册",
+    logout: "退出",
+    username: "用户名",
+    password: "密码",
+    upload: "上传",
+    uploadImage: "上传图片",
+    selectImage: "选择图片",
+    sourceOptional: "来源 URL",
+    tagsOptional: "标签，用逗号分隔",
+    submit: "提交",
+    cancel: "取消",
+    like: "点赞",
+    likes: "赞",
+    uploaded: "已上传",
+    authRequired: "请先登录",
+    uploadRequired: "请选择一张图片",
+    myUploads: "我的上传",
+    noUploads: "还没有上传图片",
+    delete: "删除",
+    deleteImage: "删除图片",
+    deleted: "已删除",
+    deleteConfirm: "确定删除这张图片吗？",
   },
 };
 
 const COLOR_DISTANCE_THRESHOLD = 26;
 const COLOR_FALLBACK_LIMIT = 12;
 
-const pictures = archive.pictures.map((picture) => ({
-  ...picture,
-  colorLabs: picture.colors.map((color) => hexToLab(color)).filter(Boolean),
-}));
+const AUTH_STORAGE_KEY = "jkgirlsAuthToken";
+const fallbackPictures = archive.pictures.map(decoratePicture);
+const pictures = ref(fallbackPictures);
 const lang = ref(localStorage.getItem("langKey") || "en-US");
 const drawerOpen = ref(window.innerWidth >= 600);
 const langMenuOpen = ref(false);
+const authOpen = ref(false);
+const authMode = ref("login");
+const authUsername = ref("");
+const authPassword = ref("");
+const authError = ref("");
+const authSubmitting = ref(false);
+const authToken = ref(localStorage.getItem(AUTH_STORAGE_KEY) || "");
+const currentUser = ref(null);
+const uploadOpen = ref(false);
+const uploadFile = ref(null);
+const uploadPreviewUrl = ref("");
+const uploadSource = ref("");
+const uploadTags = ref("");
+const uploadError = ref("");
+const uploadSubmitting = ref(false);
+const myUploadsOpen = ref(false);
+const myUploads = ref([]);
+const myUploadsLoading = ref(false);
+const myUploadsError = ref("");
 const searchText = ref("");
 const accountText = ref("");
 const selectedAccount = ref("");
@@ -126,7 +190,7 @@ const columnWidth = computed(() => {
 });
 
 const allAccounts = computed(() => {
-  return [...new Set(pictures.map((picture) => picture.name))].sort((a, b) =>
+  return [...new Set(pictures.value.map((picture) => picture.name))].sort((a, b) =>
     a.localeCompare(b),
   );
 });
@@ -174,8 +238,12 @@ const colorValuePointerStyle = computed(() => ({
   backgroundColor: colorInput.value,
 }));
 
+const authTitle = computed(() =>
+  authMode.value === "register" ? t.value.register : t.value.signIn,
+);
+
 const filteredPictures = computed(() => {
-  const basePictures = pictures.filter((picture) => {
+  const basePictures = pictures.value.filter((picture) => {
     if (selectedAccount.value && picture.name !== selectedAccount.value) return false;
 
     if (searchTokens.value.length) {
@@ -238,6 +306,234 @@ const columns = computed(() => {
 
   return nextColumns;
 });
+
+function decoratePicture(picture) {
+  const colors = Array.isArray(picture.colors) ? picture.colors : [];
+  return {
+    ...picture,
+    colors,
+    tags: Array.isArray(picture.tags) ? picture.tags : [],
+    view: picture.viewCount ?? picture.view ?? 0,
+    viewCount: picture.viewCount ?? picture.view ?? 0,
+    likeCount: picture.likeCount ?? 0,
+    likedByMe: Boolean(picture.likedByMe),
+    colorLabs: colors.map((color) => hexToLab(color)).filter(Boolean),
+  };
+}
+
+function authHeaders() {
+  return authToken.value ? { Authorization: `Bearer ${authToken.value}` } : {};
+}
+
+async function apiRequest(path, options = {}) {
+  const headers = {
+    ...authHeaders(),
+    ...(options.headers || {}),
+  };
+
+  if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const response = await fetch(path, {
+    ...options,
+    headers,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || "Request failed.");
+  }
+  return payload;
+}
+
+function setAuthSession({ token, user }) {
+  authToken.value = token;
+  currentUser.value = user;
+  localStorage.setItem(AUTH_STORAGE_KEY, token);
+}
+
+function clearAuthSession() {
+  authToken.value = "";
+  currentUser.value = null;
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+async function loadCurrentUser() {
+  if (!authToken.value) return;
+  try {
+    const payload = await apiRequest("/api/auth/me");
+    currentUser.value = payload.user;
+  } catch {
+    clearAuthSession();
+  }
+}
+
+async function loadPictures() {
+  try {
+    const payload = await apiRequest("/api/pictures");
+    pictures.value = payload.pictures.map(decoratePicture);
+    if (detailPicture.value) {
+      detailPicture.value =
+        pictures.value.find((picture) => picture.id === detailPicture.value.id) ||
+        detailPicture.value;
+    }
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
+function patchPicture(id, patch) {
+  pictures.value = pictures.value.map((picture) =>
+    picture.id === id ? decoratePicture({ ...picture, ...patch }) : picture,
+  );
+  myUploads.value = myUploads.value.map((picture) =>
+    picture.id === id ? decoratePicture({ ...picture, ...patch }) : picture,
+  );
+  if (detailPicture.value?.id === id) {
+    detailPicture.value = decoratePicture({ ...detailPicture.value, ...patch });
+  }
+}
+
+function removePicture(id) {
+  pictures.value = pictures.value.filter((picture) => picture.id !== id);
+  myUploads.value = myUploads.value.filter((picture) => picture.id !== id);
+  if (detailPicture.value?.id === id) closeDetail();
+}
+
+function openAuth(mode = "login") {
+  authMode.value = mode;
+  authError.value = "";
+  authPassword.value = "";
+  authOpen.value = true;
+}
+
+async function submitAuth() {
+  authError.value = "";
+  authSubmitting.value = true;
+  try {
+    const payload = await apiRequest(
+      authMode.value === "register" ? "/api/auth/register" : "/api/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          username: authUsername.value,
+          password: authPassword.value,
+        }),
+      },
+    );
+    setAuthSession(payload);
+    authOpen.value = false;
+    authPassword.value = "";
+    await loadPictures();
+  } catch (error) {
+    authError.value = error.message;
+  } finally {
+    authSubmitting.value = false;
+  }
+}
+
+async function logout() {
+  clearAuthSession();
+  myUploadsOpen.value = false;
+  myUploads.value = [];
+  await loadPictures();
+}
+
+async function loadMyUploads() {
+  if (!currentUser.value) return;
+  myUploadsLoading.value = true;
+  myUploadsError.value = "";
+  try {
+    const payload = await apiRequest("/api/me/uploads");
+    myUploads.value = payload.pictures.map(decoratePicture);
+  } catch (error) {
+    myUploadsError.value = error.message;
+  } finally {
+    myUploadsLoading.value = false;
+  }
+}
+
+async function openMyUploads() {
+  if (!currentUser.value) {
+    openAuth("login");
+    return;
+  }
+  myUploadsOpen.value = true;
+  await loadMyUploads();
+}
+
+function revokeUploadPreview() {
+  if (uploadPreviewUrl.value) URL.revokeObjectURL(uploadPreviewUrl.value);
+  uploadPreviewUrl.value = "";
+}
+
+function openUpload() {
+  if (!currentUser.value) {
+    $q.notify({ message: t.value.authRequired, color: "dark" });
+    openAuth("login");
+    return;
+  }
+  uploadError.value = "";
+  uploadOpen.value = true;
+}
+
+function closeUpload() {
+  uploadOpen.value = false;
+  uploadFile.value = null;
+  uploadSource.value = "";
+  uploadTags.value = "";
+  uploadError.value = "";
+  revokeUploadPreview();
+}
+
+function setUploadFile(event) {
+  const [file] = event.target.files || [];
+  uploadFile.value = file || null;
+  revokeUploadPreview();
+  if (file) uploadPreviewUrl.value = URL.createObjectURL(file);
+}
+
+async function submitUpload() {
+  if (!uploadFile.value) {
+    uploadError.value = t.value.uploadRequired;
+    return;
+  }
+
+  uploadSubmitting.value = true;
+  uploadError.value = "";
+  try {
+    const formData = new FormData();
+    formData.append("image", uploadFile.value);
+    formData.append("source", uploadSource.value);
+    formData.append("tags", uploadTags.value);
+    await apiRequest("/api/pictures/upload", {
+      method: "POST",
+      body: formData,
+    });
+    closeUpload();
+    $q.notify({ message: t.value.uploaded, color: "dark" });
+    await loadPictures();
+    if (myUploadsOpen.value) await loadMyUploads();
+  } catch (error) {
+    uploadError.value = error.message;
+  } finally {
+    uploadSubmitting.value = false;
+  }
+}
+
+async function deleteUploadedPicture(picture) {
+  if (!window.confirm(t.value.deleteConfirm)) return;
+
+  try {
+    await apiRequest(`/api/pictures/${picture.id}`, {
+      method: "DELETE",
+    });
+    removePicture(picture.id);
+    $q.notify({ message: t.value.deleted, color: "dark" });
+  } catch (error) {
+    $q.notify({ message: error.message, color: "dark" });
+  }
+}
 
 function setLanguage(value) {
   lang.value = value;
@@ -501,6 +797,7 @@ function openDetail(picture) {
   infoOpen.value = false;
   window.history.replaceState("", "", `/detail/${picture.id}`);
   document.title = `${picture.name} - cjkgirls`;
+  incrementView(picture.id);
 }
 
 function closeDetail() {
@@ -528,6 +825,40 @@ async function copySource() {
   $q.notify({ message: t.value.copied, color: "dark" });
 }
 
+async function incrementView(id) {
+  try {
+    const payload = await apiRequest(`/api/pictures/${id}/view`, {
+      method: "POST",
+    });
+    patchPicture(id, {
+      view: payload.viewCount,
+      viewCount: payload.viewCount,
+    });
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
+async function toggleLike(picture) {
+  if (!currentUser.value) {
+    $q.notify({ message: t.value.authRequired, color: "dark" });
+    openAuth("login");
+    return;
+  }
+
+  try {
+    const payload = await apiRequest(`/api/pictures/${picture.id}/like`, {
+      method: "POST",
+    });
+    patchPicture(picture.id, {
+      likedByMe: payload.likedByMe,
+      likeCount: payload.likeCount,
+    });
+  } catch (error) {
+    $q.notify({ message: error.message, color: "dark" });
+  }
+}
+
 function measureMain() {
   mainWidth.value = mainEl.value?.clientWidth || 0;
 }
@@ -550,11 +881,13 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(measureMain);
   if (mainEl.value) resizeObserver.observe(mainEl.value);
   window.addEventListener("resize", onResize);
+  loadCurrentUser().finally(loadPictures);
 });
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   window.removeEventListener("resize", onResize);
+  revokeUploadPreview();
 });
 
 watch(lang, (value) => {
@@ -577,6 +910,27 @@ watch(lang, (value) => {
       >
         clear
       </button>
+
+      <button class="icon-btn upload-btn" type="button" :aria-label="t.upload" @click="openUpload">
+        <i class="material-icons">cloud_upload</i>
+      </button>
+
+      <div class="user-controls">
+        <button
+          v-if="currentUser"
+          class="user-chip"
+          type="button"
+          :aria-label="t.myUploads"
+          @click="openMyUploads"
+        >
+          <i class="material-icons">person</i>
+          <span>@{{ currentUser.username }}</span>
+        </button>
+        <button v-else class="auth-btn" type="button" @click="openAuth('login')">
+          <i class="material-icons">person</i>
+          <span>{{ t.signIn }}</span>
+        </button>
+      </div>
 
       <div class="lang">
         <button class="lang-btn" type="button" @click="langMenuOpen = !langMenuOpen">
@@ -748,15 +1102,39 @@ watch(lang, (value) => {
               <button class="account-link" type="button" @click="selectAccount(picture.name)">
                 {{ picture.name }}
               </button>
-              <a
-                class="source-link"
-                :href="picture.source"
-                target="_blank"
-                rel="noreferrer"
-                :aria-label="picture.source"
-              >
-                <i class="material-icons">link</i>
-              </a>
+              <div class="card-actions">
+                <button
+                  class="like-button"
+                  :class="{ liked: picture.likedByMe }"
+                  type="button"
+                  :aria-label="t.like"
+                  @click="toggleLike(picture)"
+                >
+                  <i class="material-icons">
+                    {{ picture.likedByMe ? "favorite" : "favorite_border" }}
+                  </i>
+                  <span>{{ picture.likeCount }}</span>
+                </button>
+                <a
+                  v-if="picture.source"
+                  class="source-link"
+                  :href="picture.source"
+                  target="_blank"
+                  rel="noreferrer"
+                  :aria-label="picture.source"
+                >
+                  <i class="material-icons">link</i>
+                </a>
+                <button
+                  v-if="currentUser && picture.userId === currentUser.id"
+                  class="delete-button"
+                  type="button"
+                  :aria-label="t.delete"
+                  @click="deleteUploadedPicture(picture)"
+                >
+                  <i class="material-icons">delete</i>
+                </button>
+              </div>
             </div>
           </article>
         </div>
@@ -794,11 +1172,30 @@ watch(lang, (value) => {
           <img :src="detailPicture.localSrc" :alt="detailPicture.name" />
         </q-card>
         <div class="detail-actions">
+          <button
+            class="fab"
+            type="button"
+            :aria-label="t.like"
+            @click="toggleLike(detailPicture)"
+          >
+            <i class="material-icons">
+              {{ detailPicture.likedByMe ? "favorite" : "favorite_border" }}
+            </i>
+          </button>
           <button class="fab" type="button" :aria-label="t.download" @click="downloadPicture">
             <i class="material-icons">download</i>
           </button>
           <button class="fab" type="button" :aria-label="t.info" @click="infoOpen = true">
             <i class="material-icons">info</i>
+          </button>
+          <button
+            v-if="currentUser && detailPicture.userId === currentUser.id"
+            class="fab"
+            type="button"
+            :aria-label="t.deleteImage"
+            @click="deleteUploadedPicture(detailPicture)"
+          >
+            <i class="material-icons">delete</i>
           </button>
         </div>
 
@@ -811,18 +1208,41 @@ watch(lang, (value) => {
                 </q-item>
                 <q-item>
                   <q-item-section>
-                    <a :href="detailPicture.page" target="_blank" rel="noreferrer">
+                    <a
+                      v-if="detailPicture.page"
+                      :href="detailPicture.page"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       {{ detailPicture.name }}
                     </a>
+                    <span v-else>{{ detailPicture.name }}</span>
                   </q-item-section>
                 </q-item>
                 <q-item>
                   <q-item-section class="source-data-key">{{ t.source }}:&nbsp;</q-item-section>
                 </q-item>
-                <q-item clickable @click="copySource">
+                <q-item v-if="detailPicture.source" clickable @click="copySource">
                   <q-item-section class="source-data-value-link">
                     {{ detailPicture.source }}
                   </q-item-section>
+                </q-item>
+                <q-item v-else>
+                  <q-item-section class="source-data-value-link">-</q-item-section>
+                </q-item>
+                <q-item>
+                  <q-item-section class="source-data-key">
+                    {{ t.pointCount }}:&nbsp;
+                  </q-item-section>
+                </q-item>
+                <q-item>
+                  <q-item-section>{{ detailPicture.view }}</q-item-section>
+                </q-item>
+                <q-item>
+                  <q-item-section class="source-data-key">{{ t.likes }}:&nbsp;</q-item-section>
+                </q-item>
+                <q-item>
+                  <q-item-section>{{ detailPicture.likeCount }}</q-item-section>
                 </q-item>
                 <q-item>
                   <q-item-section class="source-data-key">
@@ -856,6 +1276,152 @@ watch(lang, (value) => {
           </q-card>
         </q-dialog>
       </div>
+    </q-dialog>
+
+    <q-dialog v-model="authOpen">
+      <q-card class="auth-card">
+        <q-card-section>
+          <div class="dialog-title">{{ authTitle }}</div>
+          <q-input
+            v-model="authUsername"
+            class="dialog-input"
+            dense
+            :label="t.username"
+            autocomplete="username"
+          />
+          <q-input
+            v-model="authPassword"
+            class="dialog-input"
+            dense
+            :label="t.password"
+            type="password"
+            autocomplete="current-password"
+            @keyup.enter="submitAuth"
+          />
+          <div v-if="authError" class="dialog-error">{{ authError }}</div>
+        </q-card-section>
+        <q-card-section class="dialog-actions">
+          <button
+            class="text-action"
+            type="button"
+            @click="authMode = authMode === 'login' ? 'register' : 'login'"
+          >
+            {{ authMode === "login" ? t.register : t.signIn }}
+          </button>
+          <button class="text-action" type="button" @click="authOpen = false">
+            {{ t.cancel }}
+          </button>
+          <button
+            class="primary-action"
+            type="button"
+            :disabled="authSubmitting"
+            @click="submitAuth"
+          >
+            {{ authTitle }}
+          </button>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="uploadOpen" @hide="closeUpload">
+      <q-card class="upload-card">
+        <q-card-section>
+          <div class="dialog-title">{{ t.uploadImage }}</div>
+          <label class="upload-picker">
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              @change="setUploadFile"
+            />
+            <span>{{ uploadFile ? uploadFile.name : t.selectImage }}</span>
+          </label>
+          <img
+            v-if="uploadPreviewUrl"
+            class="upload-preview"
+            :src="uploadPreviewUrl"
+            alt=""
+          />
+          <q-input
+            v-model="uploadSource"
+            class="dialog-input"
+            dense
+            :label="t.sourceOptional"
+          />
+          <q-input
+            v-model="uploadTags"
+            class="dialog-input"
+            dense
+            :label="t.tagsOptional"
+            @keyup.enter="submitUpload"
+          />
+          <div v-if="uploadError" class="dialog-error">{{ uploadError }}</div>
+        </q-card-section>
+        <q-card-section class="dialog-actions">
+          <button class="text-action" type="button" @click="closeUpload">
+            {{ t.cancel }}
+          </button>
+          <button
+            class="primary-action"
+            type="button"
+            :disabled="uploadSubmitting"
+            @click="submitUpload"
+          >
+            {{ t.submit }}
+          </button>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="myUploadsOpen">
+      <q-card class="uploads-card">
+        <q-card-section>
+          <div class="dialog-title">{{ t.myUploads }}</div>
+          <div v-if="myUploadsError" class="dialog-error">{{ myUploadsError }}</div>
+          <div v-if="myUploadsLoading" class="uploads-empty">{{ t.myUploads }}</div>
+          <div v-else-if="!myUploads.length" class="uploads-empty">
+            {{ t.noUploads }}
+          </div>
+          <div v-else class="uploads-list">
+            <article
+              v-for="picture in myUploads"
+              :key="picture.id"
+              class="upload-item"
+            >
+              <button class="upload-thumb" type="button" @click="openDetail(picture)">
+                <img :src="picture.localSrc" :alt="picture.name" />
+              </button>
+              <div class="upload-item-meta">
+                <span>{{ picture.createdAt?.slice(0, 10) }}</span>
+                <span>
+                  <i class="material-icons">visibility</i>
+                  {{ picture.view }}
+                </span>
+                <span>
+                  <i class="material-icons">favorite</i>
+                  {{ picture.likeCount }}
+                </span>
+              </div>
+              <button
+                class="upload-delete"
+                type="button"
+                :aria-label="t.deleteImage"
+                @click="deleteUploadedPicture(picture)"
+              >
+                <i class="material-icons">delete</i>
+                <span>{{ t.delete }}</span>
+              </button>
+            </article>
+          </div>
+        </q-card-section>
+        <q-card-section class="dialog-actions">
+          <button class="text-action" type="button" @click="logout">
+            {{ t.logout }}
+          </button>
+          <button class="primary-action" type="button" @click="myUploadsOpen = false">
+            {{ t.ok }}
+          </button>
+        </q-card-section>
+      </q-card>
     </q-dialog>
   </div>
 </template>

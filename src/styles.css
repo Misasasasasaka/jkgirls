@@ -58,7 +58,11 @@ input {
 .icon-btn,
 .brand,
 .lang-btn,
+.auth-btn,
+.user-chip,
 .clear-btn,
+.text-action,
+.primary-action,
 .plus-btn,
 .fab,
 .detail-close {
@@ -97,6 +101,10 @@ input {
   color: #fff;
 }
 
+.upload-btn {
+  margin-left: auto;
+}
+
 .clear-btn {
   display: inline-flex;
   align-items: center;
@@ -110,7 +118,7 @@ input {
 
 .lang {
   position: relative;
-  margin-left: auto;
+  margin-left: 10px;
 }
 
 .lang-btn {
@@ -154,6 +162,43 @@ input {
 
 .lang-menu button:hover {
   background: #f5f5f5;
+}
+
+.user-controls {
+  display: flex;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.auth-btn,
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 150px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+}
+
+.auth-btn:hover,
+.user-chip:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.auth-btn .material-icons,
+.user-chip .material-icons {
+  font-size: 18px;
+}
+
+.user-chip span,
+.auth-btn span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .side-drawer {
@@ -460,13 +505,15 @@ input {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   min-height: 30px;
   padding: 4px;
   background: #fff;
 }
 
 .account-link {
-  max-width: calc(100% - 24px);
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -477,6 +524,63 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.card-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
+
+.like-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 35px;
+  height: 22px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #333;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.like-button:hover {
+  background: #f3f3f3;
+}
+
+.like-button.liked {
+  color: var(--app-primary);
+}
+
+.like-button .material-icons {
+  font-size: 15px;
+}
+
+.delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+}
+
+.delete-button:hover {
+  background: #f3f3f3;
+  color: #b00020;
+}
+
+.delete-button .material-icons {
+  font-size: 15px;
 }
 
 .source-link {
@@ -612,6 +716,182 @@ input {
   font-weight: 500;
 }
 
+.auth-card,
+.upload-card,
+.uploads-card {
+  width: min(420px, calc(100vw - 28px));
+  color: #111;
+}
+
+.uploads-card {
+  width: min(640px, calc(100vw - 28px));
+}
+
+.dialog-title {
+  margin-bottom: 14px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.dialog-input {
+  margin-top: 10px;
+}
+
+.dialog-error {
+  margin-top: 12px;
+  color: #b00020;
+  font-size: 12px;
+}
+
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.text-action,
+.primary-action {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 3px;
+  font-weight: 500;
+}
+
+.text-action {
+  color: var(--app-primary);
+}
+
+.text-action:hover {
+  background: #f5f5f5;
+}
+
+.primary-action {
+  background: var(--app-primary);
+  color: #fff;
+}
+
+.primary-action:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.upload-picker {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px dashed rgba(0, 0, 0, 0.32);
+  border-radius: 4px;
+  color: #555;
+  cursor: pointer;
+}
+
+.upload-picker input {
+  display: none;
+}
+
+.upload-picker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-preview {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  margin-top: 12px;
+  border-radius: 4px;
+  object-fit: contain;
+  background: #f5f5f5;
+}
+
+.uploads-empty {
+  min-height: 120px;
+  padding: 42px 0;
+  color: #777;
+  text-align: center;
+}
+
+.uploads-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  max-height: min(560px, calc(100vh - 190px));
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.upload-item {
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.upload-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  background: #f5f5f5;
+  cursor: pointer;
+}
+
+.upload-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.upload-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 5px 7px 0;
+  color: #666;
+  font-size: 11px;
+}
+
+.upload-item-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.upload-item-meta .material-icons {
+  font-size: 14px;
+}
+
+.upload-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: calc(100% - 12px);
+  min-height: 30px;
+  margin: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: #f7f7f7;
+  color: #b00020;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.upload-delete:hover {
+  background: #f1e5e7;
+}
+
+.upload-delete .material-icons {
+  font-size: 16px;
+}
+
 @media (max-width: 599.98px) {
   .topbar {
     width: 100%;
@@ -619,6 +899,20 @@ input {
 
   .brand {
     font-size: 22px;
+  }
+
+  .upload-btn {
+    margin-left: auto;
+  }
+
+  .auth-btn,
+  .user-chip {
+    max-width: 92px;
+    padding: 0 6px;
+  }
+
+  .lang-btn span {
+    display: none;
   }
 
   .side-drawer {
